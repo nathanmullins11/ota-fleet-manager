@@ -103,6 +103,11 @@ def mqtt_security():
 
 
 @pytest.fixture(scope="session")
+def measure_report():
+    return load_service_module("tools", "measure_report")
+
+
+@pytest.fixture(scope="session")
 def rollout_logic():
     return load_service_module("orch", "rollout_logic")
 
