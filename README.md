@@ -11,6 +11,17 @@ SENG 650: Over-the-Air (OTA) Update Fleet Manager: staged firmware rollout and a
 
 `demo/local/demo.sh` runs a scripted demo with everything on one computer. For the control plane on the cloud VM and devices on your computer, run `demo/cloud/control-plane.sh` on the VM and `demo/cloud/devices.sh <vm-ip>` locally. See [demo/README.md](demo/README.md).
 
+## Scale measurements
+
+`tools/measure.sh` measures staged rollout and automatic rollback at fleet sizes of 10, 25 and 50 devices, with the real 60 s health window. In each run, N fresh devices on 1.0 get a staged rollout of 2.0 (stages 10%, 50%, 100%) and then of faulty 2.1, which should halt in stage 1 and roll back.
+
+```bash
+tools/measure.sh                        # 10, 25 and 50 devices, 3 runs each (about 45 minutes)
+tools/measure.sh --sizes 50 --runs 1    # one quick run
+```
+
+It records rollout and stage times, the time from the first faulty heartbeat to the completed rollback, and device and control-plane CPU and memory. Results go to `docs/measurements/local-<date>/`: `runs.csv` and `control_plane.csv` hold the raw numbers, and `results.md` holds the mean and range per size (`tools/measure_report.py`). The script uses ports 8883, 3000, 5432 and 8080, so stop the demo or your own control plane first.
+
 ## Tests and CI
 
 ```bash
