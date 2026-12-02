@@ -4,7 +4,7 @@ Documentation for `deploy/registries/postgres/init.sql`, the PostgreSQL schema b
 
 - **Owners:** Nathan / David
 - **Database:** PostgreSQL 16, running as a container in the control plane
-- **Status:** Iteration 1 draft. Heartbeat fields still to be confirmed against the message formats (topics and messages task).
+- **Status:** Current as of 3.0.0 (Iteration 3): `init.sql` plus migrations 001 to 005.
 
 ## 1. Purpose
 
@@ -41,15 +41,18 @@ This is acceptable during development. Once real experiment data exists, back it
 | `devices` | Current state of each device (one row per device) | Iteration 1 |
 | `heartbeats` | Every report received (history) | Iteration 1 |
 | `firmware_versions` | Metadata for each package in the software registry | Iteration 1 |
-| `rollout_groups` | The stages a device can belong to | Iteration 1 |
-| `rollouts` | One row per release of a version to the fleet | Iteration 2 |
-| `rollout_devices` | Each device's outcome within a rollout | Iteration 2 |
-| `rollout_events` | Log of every orchestrator decision with its reason | Iteration 2 |
+| `rollouts` | One row per release of a version to the fleet, with its stage plan and health limits | Iteration 2 |
+| `rollout_devices` | Each device's stage, state and health verdict within a rollout | Iteration 2 |
+| `rollout_events` | Log of every orchestrator decision with its reason and who made it | Iteration 2 |
+| `rejected_messages` | Messages the orchestrator rejected and forged commands devices refused | Iteration 3 |
+| `control_plane_stats` | CPU and memory of each control-plane container | Iteration 3 |
 | `fleet_overview` (view) | `devices` plus seconds since last heartbeat | Iteration 1 |
+| `rollout_groups` | Unused. Created in Iteration 1 for fixed stages; stages are now per rollout (`rollout_devices.stage`) | Iteration 1 |
+
+The diagram shows the main columns of each table; section 4 and `init.sql` have the rest. `rollout_groups` and the `devices.rollout_group` column that points to it are left out: nothing reads or writes them since staged rollouts (migration 004). A rendered copy is in `docs/visuals/database.png`.
 
 ```mermaid
 erDiagram
-    ROLLOUT_GROUPS ||--o{ DEVICES : "assigned to"
     DEVICES ||--o{ HEARTBEATS : "reports"
     FIRMWARE_VERSIONS ||--o{ ROLLOUTS : "target / rollback"
     ROLLOUTS ||--o{ ROLLOUT_DEVICES : "includes"
@@ -59,11 +62,12 @@ erDiagram
     DEVICES {
         text device_id PK
         text current_version
-        text previous_version
+        text previous_version "kept for rollback"
         text status
         int error_count
         int crash_count
-        text rollout_group FK
+        real cpu_percent
+        real memory_mb
         timestamptz last_heartbeat
     }
     HEARTBEATS {
@@ -73,8 +77,10 @@ erDiagram
         text status
         int error_count
         int crash_count
-        timestamptz reported_at
-        timestamptz received_at
+        real cpu_percent
+        real memory_mb
+        timestamptz reported_at "device clock"
+        timestamptz received_at "orchestrator clock"
     }
     FIRMWARE_VERSIONS {
         text version PK
@@ -82,22 +88,31 @@ erDiagram
         text package_path
         text notes
     }
-    ROLLOUT_GROUPS {
-        text name PK
-        int stage_order
-    }
     ROLLOUTS {
         bigint id PK
         text target_version FK
         text rollback_version FK
         text state
+        text stage_plan "e.g. 1,3,6"
+        int stage_count
         int current_stage
+        int health_window_seconds
+        int max_crashes
+        int max_errors
+        int max_failed_devices
+        int unresponsive_seconds
         text halt_reason
+        timestamptz started_at
+        timestamptz ended_at
     }
     ROLLOUT_DEVICES {
-        bigint rollout_id PK
-        text device_id PK
+        bigint rollout_id PK, FK
+        text device_id PK, FK
+        int stage
         text state
+        timestamptz window_started_at
+        text verdict
+        text verdict_reason
     }
     ROLLOUT_EVENTS {
         bigint id PK
@@ -105,6 +120,23 @@ erDiagram
         text event
         int stage
         text reason
+        text actor "operator or orchestrator"
+        timestamptz created_at
+    }
+    REJECTED_MESSAGES {
+        bigint id PK
+        text device_id "not a foreign key"
+        text topic
+        text kind
+        text reason
+        timestamptz received_at
+    }
+    CONTROL_PLANE_STATS {
+        bigint id PK
+        text service
+        real cpu_percent
+        real memory_mb
+        timestamptz sampled_at
     }
 ```
 
@@ -136,7 +168,7 @@ One row per package: version string, SHA-256 checksum (the agent verifies it bef
 
 ### `rollout_groups`
 
-Four seeded stages: `canary` (1), `stage_10` (2), `stage_50` (3), `stage_100` (4).
+Four seeded stages: `canary` (1), `stage_10` (2), `stage_50` (3), `stage_100` (4). **Unused:** this was the Iteration 1 plan for fixed stages. Staged rollouts (migration 004) store each device's stage per rollout in `rollout_devices.stage` instead, so the stage plan can differ between rollouts. The table and `devices.rollout_group` are kept so existing databases need no destructive migration.
 
 ### `rollouts`, `rollout_devices`, `rollout_events`
 
@@ -169,7 +201,7 @@ Used from Iteration 2 for manual rollouts (`orchestrator/cli.py`); Iteration 3 a
 | **Text `CHECK` constraints instead of enum types** | Adding a status value is a one-line change. Postgres enums are awkward to modify. | `CREATE TYPE ... AS ENUM` |
 | **`current_version` is not a foreign key** | If a device reports a version the registry doesn't know, the heartbeat should still be recorded. A rejected insert would hide the problem. | Foreign key to `firmware_versions`. Stricter, but a typo would drop data silently. |
 | **Version strings as the primary key** | Versions are unique and readable (`2.1`), which makes queries and logs easier to understand. | A numeric surrogate key. Not worth the extra joins here. |
-| **Rollout groups are stage numbers, not percentages** | Stage sizes are configuration in the orchestrator. The database only needs to know which stage a device is in. | Storing percentages. This would couple the schema to configuration. |
+| **A device's stage is stored per rollout (`rollout_devices.stage`)** | Each rollout has its own stage plan (`1,3,6` or `10%,50%,100%`), so a device can be in a different stage in each rollout. The plan as given is kept in `rollouts.stage_plan`. | Fixed groups per device (`rollout_groups`, the Iteration 1 plan). Every rollout would have to use the same stages. |
 | **Rollout tables included from Iteration 1** | `init.sql` only runs on a fresh volume, so adding tables later means wiping data. They stay empty until used. | Add them in Iteration 3. Delete them from `init.sql` if you want a minimal Iteration 1. |
 | **The orchestrator, not the database, decides "offline"** | The threshold is a tunable setting (for example 30 seconds). The `fleet_overview` view only exposes the age of the last heartbeat. | A computed offline flag in the schema. This would bake a threshold into SQL. |
 | **`ON DELETE CASCADE` on child tables** | Removing a test device or rollout cleans up its history. | Restrict deletes. Safer in production, but annoying while developing. |
