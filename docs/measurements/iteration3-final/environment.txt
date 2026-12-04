@@ -1,0 +1,9 @@
+date: 2026-12-04T04:11Z
+mode: cloud
+sizes: 10; runs per size: 1; stages: 1,3,6; health window: 60 s
+compare all at once: no
+commit (this machine): 7dbd302
+devices: this machine, 12 CPUs, 7793 MiB memory, Linux 5.15.167.4-microsoft-standard-WSL2
+control plane: <vm-ip> (VM), 2 CPUs, 1905 MiB memory
+control plane OS: Ubuntu 26.04.1 LTS
+commit (VM): 7dbd302

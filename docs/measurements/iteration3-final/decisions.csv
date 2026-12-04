@@ -1,0 +1,20 @@
+size,run,rollout_id,target_version,event,stage,created_at,actor,reason
+10,1,1,2.0,started,0,2026-12-04 04:12:18.826434+00,measure,"manual: update to 2.0 for 10 device(s); rollback version 1.0; health: window 60 s, crashes <= 0, errors <= 10, failed devices <= 0, silence <= 45 s; in 3 stages: stage 1: device-001; stage 2: device-002, device-003, device-004; stage 3: device-005, device-006, device-007, device-008, device-009, device-010"
+10,1,1,2.0,device_verdict,1,2026-12-04 04:13:24.029991+00,orchestrator,"device-001 healthy: within limits for 60 s on 2.0: 0 crashes, 0 errors"
+10,1,1,2.0,stage_advanced,2,2026-12-04 04:13:24.034219+00,orchestrator,"stage 1 finished: 1 of 1 device(s) healthy; starting stage 2 of 3: device-002, device-003, device-004"
+10,1,1,2.0,device_verdict,2,2026-12-04 04:14:25.354457+00,orchestrator,"device-004 healthy: within limits for 60 s on 2.0: 0 crashes, 0 errors"
+10,1,1,2.0,device_verdict,2,2026-12-04 04:14:29.37506+00,orchestrator,"device-002 healthy: within limits for 60 s on 2.0: 0 crashes, 0 errors"
+10,1,1,2.0,device_verdict,2,2026-12-04 04:14:30.382868+00,orchestrator,"device-003 healthy: within limits for 60 s on 2.0: 0 crashes, 0 errors"
+10,1,1,2.0,stage_advanced,3,2026-12-04 04:14:30.388493+00,orchestrator,"stage 2 finished: 3 of 3 device(s) healthy; starting stage 3 of 3: device-005, device-006, device-007, device-008, device-009, device-010"
+10,1,1,2.0,device_verdict,3,2026-12-04 04:15:31.704443+00,orchestrator,"device-008 healthy: within limits for 60 s on 2.0: 0 crashes, 0 errors"
+10,1,1,2.0,device_verdict,3,2026-12-04 04:15:31.708062+00,orchestrator,"device-009 healthy: within limits for 60 s on 2.0: 0 crashes, 0 errors"
+10,1,1,2.0,device_verdict,3,2026-12-04 04:15:32.720755+00,orchestrator,"device-010 healthy: within limits for 60 s on 2.0: 0 crashes, 0 errors"
+10,1,1,2.0,device_verdict,3,2026-12-04 04:15:35.73887+00,orchestrator,"device-005 healthy: within limits for 60 s on 2.0: 0 crashes, 0 errors"
+10,1,1,2.0,device_verdict,3,2026-12-04 04:15:35.740993+00,orchestrator,"device-006 healthy: within limits for 60 s on 2.0: 0 crashes, 0 errors"
+10,1,1,2.0,device_verdict,3,2026-12-04 04:15:36.747531+00,orchestrator,"device-007 healthy: within limits for 60 s on 2.0: 0 crashes, 0 errors"
+10,1,1,2.0,completed,,2026-12-04 04:15:36.75146+00,orchestrator,10 of 10 devices updated and healthy
+10,1,2,2.1,started,0,2026-12-04 04:15:38.300537+00,measure,"manual: update to 2.1 for 10 device(s); rollback version 2.0; health: window 60 s, crashes <= 0, errors <= 10, failed devices <= 0, silence <= 45 s; in 3 stages: stage 1: device-001; stage 2: device-002, device-003, device-004; stage 3: device-005, device-006, device-007, device-008, device-009, device-010"
+10,1,2,2.1,device_verdict,1,2026-12-04 04:15:53.83511+00,orchestrator,device-001 unhealthy: reported 25 errors within 15 s of updating to 2.1 (limit 10)
+10,1,2,2.1,halted,,2026-12-04 04:15:53.838968+00,orchestrator,automatic (stage 1 of 3): device-001 unhealthy: reported 25 errors within 15 s of updating to 2.1 (limit 10)
+10,1,2,2.1,rollback_started,,2026-12-04 04:15:53.841943+00,orchestrator,automatic (stage 1 of 3): device-001 unhealthy: reported 25 errors within 15 s of updating to 2.1 (limit 10); rolling back 1 device(s) to 2.0
+10,1,2,2.1,rollback_completed,,2026-12-04 04:15:54.850489+00,orchestrator,1 of 1 devices rolled back; 9 in later stages never received the update

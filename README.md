@@ -13,14 +13,19 @@ SENG 650: Over-the-Air (OTA) Update Fleet Manager: staged firmware rollout and a
 
 ## Scale measurements
 
-`tools/measure.sh` measures staged rollout and automatic rollback at fleet sizes of 10, 25 and 50 devices, with the real 60 s health window. In each run, N fresh devices on 1.0 get a staged rollout of 2.0 (stages 10%, 50%, 100%) and then of faulty 2.1, which should halt in stage 1 and roll back.
+`tools/measure.sh` measures staged rollout and automatic rollback at fleet sizes of 10, 25 and 50 devices, with the real 60 s health window. In each run, N fresh devices on 1.0 get a staged rollout of 2.0 (stages 10%, 50%, 100%), then of faulty 2.1, which should halt in stage 1 and roll back, and then, for comparison, faulty 2.1 to every device at once.
 
 ```bash
 tools/measure.sh                        # 10, 25 and 50 devices, 3 runs each (about 45 minutes)
 tools/measure.sh --sizes 50 --runs 1    # one quick run
+tools/measure.sh --cloud <vm-ip> --ssh-key ~/.ssh/<key>.pem
+                                        # control plane on the VM, devices on this machine
+tools/measure.sh --stages 1,3,6 --no-compare   # another stage plan, no all-at-once rollout
 ```
 
-It records rollout and stage times, the time from the first faulty heartbeat to the completed rollback, and device and control-plane CPU and memory. Results go to `docs/measurements/local-<date>/`: `runs.csv` and `control_plane.csv` hold the raw numbers, and `results.md` holds the mean and range per size (`tools/measure_report.py`). The script uses ports 8883, 3000, 5432 and 8080, so stop the demo or your own control plane first.
+It records rollout and stage times, the time from the first faulty heartbeat to the completed rollback, the share of the fleet that received 2.1 (staged and all at once), and device and control-plane CPU and memory. Results go to `docs/measurements/<local|cloud>-<date>/`: `runs.csv` and `control_plane.csv` hold the raw numbers, `decisions.csv` every rollout decision, `environment.txt` the machines and commit, and `results.md` the mean and range per size (`tools/measure_report.py`). Locally, the script uses ports 8883, 3000, 5432 and 8080, so stop the demo or your own control plane first. With `--cloud`, the VM must run the control plane from `demo/cloud/control-plane.sh` on the same code, and `demo/cloud/ca.crt` and `device.env` must be copied from it (see `tools/measure.sh --help`); the VM's database is wiped for each fleet size.
+
+Results used in the final report: [`docs/measurements/cloud-2026-12-03`](docs/measurements/cloud-2026-12-03/results.md) and the Iteration 3 final test, [`docs/measurements/iteration3-final`](docs/measurements/iteration3-final/results.md).
 
 ## Tests and CI
 

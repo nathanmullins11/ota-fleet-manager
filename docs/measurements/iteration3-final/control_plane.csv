@@ -1,0 +1,7 @@
+size,run,service,cpu_avg,cpu_max,mem_avg_mib,mem_max_mib
+10,1,grafana,2.81,4.21,91.5,94.2
+10,1,mosquitto,1.56,4.14,3.9,5.3
+10,1,orchestrator,1.00,11.40,25.5,25.7
+10,1,postgres,10.11,12.56,50.7,55.0
+10,1,software-registry,1.95,4.90,32.6,39.0
+10,1,stats-collector,0.12,0.46,22.1,22.3

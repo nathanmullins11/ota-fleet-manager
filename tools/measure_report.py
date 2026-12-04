@@ -19,6 +19,8 @@ TIMINGS = [
     ("rollback_s", "Halt to rollback completed (s)"),
     ("fault_to_rollback_s", "First faulty heartbeat to rollback completed (s)"),
     ("update_to_halt_s", "2.1 rollout start to halt (s)"),
+    ("all_at_once_fault_to_rollback_s", "All at once: first faulty heartbeat to rollback completed (s)"),
+    ("all_at_once_update_to_halt_s", "All at once: 2.1 rollout start to halt (s)"),
 ]
 RESOURCES = [
     ("device_cpu_avg", "Device CPU, average (% of one core)"),
@@ -55,17 +57,35 @@ def cell(values):
     return f"{fmt(mean, is_mean=True)} ({fmt(min(nums))}–{fmt(max(nums))})"
 
 
+def exposed(values):
+    """A function of the fleet size: mean share of the fleet that received the update, in %."""
+    nums = [number(v) for v in values]
+    nums = [n for n in nums if n is not None]
+    return lambda size: "—" if not nums else f"{100 * statistics.mean(nums) / size:.0f}"
+
+
 def table(rows_by_size, columns, sizes):
     lines = ["| Measure | " + " | ".join(f"{s} devices" for s in sizes) + " |",
              "| --- |" + " --- |" * len(sizes)]
     for col, label in columns:
         lines.append(f"| {label} | "
-                     + " | ".join(cell(r[col] for r in rows_by_size[s]) for s in sizes) + " |")
+                     + " | ".join(cell(r.get(col) for r in rows_by_size[s]) for s in sizes) + " |")
     return lines
+
+
+def settings(out: Path) -> dict:
+    """KEY=VALUE lines from settings.env (written by measure.sh), if present."""
+    path = out / "settings.env"
+    if not path.exists():
+        return {}
+    return dict(line.split("=", 1) for line in path.read_text().splitlines() if "=" in line)
 
 
 def main(directory: str) -> int:
     out = Path(directory)
+    cfg = settings(out)
+    stages = cfg.get("STAGES", "10%,50%,100%").replace(",", ", ")
+    window = cfg.get("HEALTH_WINDOW_SECONDS", "60")
     runs = list(csv.DictReader((out / "runs.csv").open()))
     if not runs:
         print("no runs in runs.csv", file=sys.stderr)
@@ -77,22 +97,29 @@ def main(directory: str) -> int:
 
     lines = ["# Scale measurements", "",
              f"Runs per size: {', '.join(f'{s} devices: {len(by_size[s])}' for s in sizes)}. "
-             "Each run: a staged rollout of 2.0 (stages 10%, 50%, 100%) and a staged rollout of "
-             "faulty 2.1, with a 60 s health window and the default health limits. "
+             f"Each run: a staged rollout of 2.0 (stages {stages}), a staged rollout of faulty 2.1, "
+             "and, where measured, faulty 2.1 to every device at once, "
+             f"with a {window} s health window and the default health limits. "
+             + (f"Control plane: {cfg['MODE']}. " if cfg.get("MODE") else "") +
              "Values are the mean, with the range over the runs in brackets.", ""]
 
     lines += ["## Outcomes", "",
               "| Fleet | Canary devices | 2.0 rollouts completed | 2.1 rollouts rolled back "
-              "| Devices that received 2.1 | Devices skipped |",
-              "| --- | --- | --- | --- | --- | --- |"]
+              "| Devices that received 2.1 | Devices skipped | Fleet exposed (%) "
+              "| All at once: devices that received 2.1 | All at once: fleet exposed (%) |",
+              "| --- | --- | --- | --- | --- | --- | --- | --- | --- |"]
     for s in sizes:
         rs = by_size[s]
+        aao = [r for r in rs if r.get("all_at_once_state")]
         lines.append(
             f"| {s} | {cell(r['canary_devices'] for r in rs)} "
             f"| {sum(r['healthy_state'] == 'completed' for r in rs)} of {len(rs)} "
             f"| {sum(r['faulty_state'] == 'rolled_back' for r in rs)} of {len(rs)} "
             f"| {cell(r['faulty_devices_updated'] for r in rs)} "
-            f"| {cell(r['faulty_devices_skipped'] for r in rs)} |")
+            f"| {cell(r['faulty_devices_skipped'] for r in rs)} "
+            f"| {exposed(r.get('faulty_devices_updated') for r in rs)(s)} "
+            f"| {cell(r.get('all_at_once_devices_updated') for r in aao)} "
+            f"| {exposed(r.get('all_at_once_devices_updated') for r in aao)(s)} |")
     lines += ["", "## Timings", ""] + table(by_size, TIMINGS, sizes)
     lines += ["", "## Resource use", "",
               "Averaged over each run, from the devices' heartbeats and the stats collector.", ""]
@@ -116,7 +143,7 @@ def main(directory: str) -> int:
                              f"{cell(r['mem_avg_mib'] for r in rs)} MiB" if rs else "—")
             lines.append(f"| {svc} | " + " | ".join(cells) + " |")
 
-    reasons = sorted({r["halt_reason"] for r in runs if r["halt_reason"]})
+    reasons = sorted({r["halt_reason"] for r in runs if r.get("halt_reason")})
     if reasons:
         lines += ["", "## Halt reasons (2.1)", ""] + [f"- {x}" for x in reasons]
 
